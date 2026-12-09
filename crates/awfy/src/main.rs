@@ -31,6 +31,8 @@ enum Command {
     },
     /// Run the suite under callgrind.
     Run(awfy::run::Options),
+    /// Run Wasmtime's Criterion microbenchmarks under callgrind.
+    Micro(awfy::micro::Options),
     /// Write a new run directory from `awfy run`'s output.
     ///
     /// Prints the new run number, e.g. `00042`.
@@ -71,6 +73,7 @@ fn main() -> Result<()> {
         }
         Command::Latest { field } => awfy::latest::run(&cli.root, &field),
         Command::Run(options) => awfy::run::run(&cli.root, options),
+        Command::Micro(options) => awfy::micro::run(&cli.root, options),
         Command::Record(options) => awfy::record::run(&cli.root, options),
         Command::Regressions(options) => awfy::regressions::run(&cli.root, options),
         Command::BisectPlan(options) => awfy::bisect::plan_command(&cli.root, options),

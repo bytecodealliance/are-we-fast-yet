@@ -25,8 +25,15 @@ tests exercise picking the right one rather than a single threshold everywhere.
 | 00005 | Same counts as 00003, but `valgrind-3.24.0`: a fingerprint change. |
 | 00006 | Same as 00005, but `pulldown-cmark` failed: no rows, and a `[failures]` entry. The only schema 2 run, with three hosts; the rest are schema 1. |
 
-`sightglass.csv.gz` files are generated from the plain CSVs in `csv/`. After
-editing one, regenerate with:
+Runs 00005 and 00006 also have `microbenchmarks.csv.gz`: two Wasmtime
+microbenchmarks, execution only, `virtual-cycles` and `instructions-retired`,
+six iterations, with the same spread as above. In 00006 the `call` one is up
+2% and the `compile` target has a `[microbenchmarks.failures]` entry. Earlier
+runs have none, as runs from before microbenchmarks were recorded do not.
+
+`sightglass.csv.gz` files are generated from the plain CSVs in `csv/`, and
+`microbenchmarks.csv.gz` from those in `csv/micro/`. After editing one,
+regenerate with:
 
 ```sh
 cargo test -p awfy --test fixtures -- --ignored

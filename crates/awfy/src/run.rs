@@ -7,6 +7,7 @@
 //! that phase, as a bisect needs. See `docs/architecture.md`.
 
 use crate::config::Config;
+use crate::process::{Command, Exit, ProcessRunner, Runner};
 use crate::runs::DataDir;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -237,43 +238,6 @@ impl Unit {
     }
 }
 
-/// How a process exited.
-#[derive(Clone, Debug)]
-struct Exit {
-    /// Did the process exit successfully?
-    success: bool,
-    /// E.g. `exit status: 1`.
-    status: String,
-    /// The `stderr` of this process.
-    stderr: String,
-}
-
-/// A trait for spawning `sightglass-cli` subprocesses, so we can fake it in
-/// tests.
-trait Runner: Sync {
-    /// Run `sightglass-cli`.
-    fn run(&self, program: &Path, args: &[OsString], cwd: &Path) -> Result<Exit>;
-}
-
-/// The real `sightglass-cli` runner.
-struct ProcessRunner;
-
-impl Runner for ProcessRunner {
-    fn run(&self, program: &Path, args: &[OsString], cwd: &Path) -> Result<Exit> {
-        let output = std::process::Command::new(program)
-            .args(args)
-            .current_dir(cwd)
-            .stdin(std::process::Stdio::null())
-            .output()
-            .with_context(|| format!("spawning {}", program.display()))?;
-        Ok(Exit {
-            success: output.status.success(),
-            status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-        })
-    }
-}
-
 /// Run `awfy run` with the given options.
 pub fn run(root: &Path, options: Options) -> Result<()> {
     let mut config = Config::load(root)?;
@@ -406,20 +370,23 @@ fn run_with(
             log::info!("[{}/{total}] started {name}", i + 1);
             let unit_start = Instant::now();
             let csv = out.join(unit.csv_name());
-            let args = command_line(config, &engine, &csv, &unit);
-            let result = runner
-                .run(&sightglass_cli, &args, &benchmarks_dir)
-                .and_then(|exit| {
-                    if !exit.success {
-                        // The log keeps only a tail; keep it all for the
-                        // scratch artifact.
-                        let log = csv.with_extension("stderr");
-                        if let Err(e) = std::fs::write(&log, &exit.stderr) {
-                            log::warn!("writing {}: {e}", log.display());
-                        }
+            let command = Command {
+                program: sightglass_cli.clone(),
+                args: command_line(config, &engine, &csv, &unit),
+                cwd: benchmarks_dir.clone(),
+                env: Vec::new(),
+            };
+            let result = runner.run(&command).and_then(|exit| {
+                if !exit.success() {
+                    // The log keeps only a tail; keep it all for the
+                    // scratch artifact.
+                    let log = csv.with_extension("stderr");
+                    if let Err(e) = std::fs::write(&log, &exit.stderr) {
+                        log::warn!("writing {}: {e}", log.display());
                     }
-                    check(&exit, &csv)
-                });
+                }
+                check(&exit, &csv)
+            });
             let elapsed = format_duration(unit_start.elapsed());
             let n = {
                 let mut done = done.lock().unwrap();
@@ -509,15 +476,15 @@ fn command_line(config: &Config, engine: &Path, csv: &Path, unit: &Unit) -> Vec<
 
 /// Turn a finished process into success, or an error with a short reason.
 fn check(exit: &Exit, csv: &Path) -> Result<()> {
-    if !exit.success {
+    if !exit.success() {
         let lines = failure_lines(&exit.stderr);
         let tail = &lines[lines.len().saturating_sub(40)..];
         for line in tail {
             log::error!("  | {line}");
         }
         match reason(&lines) {
-            Some(reason) => bail!("{}: {}", exit.status, reason),
-            None => bail!("{}", exit.status),
+            Some(reason) => bail!("{}: {}", exit.status_message(), reason),
+            None => bail!("{}", exit.status_message()),
         }
     }
     let file = std::fs::File::open(csv).context("no output file")?;
@@ -563,7 +530,7 @@ fn reason<'a>(lines: &[&'a str]) -> Option<&'a str> {
         .map(|l| l.trim())
 }
 
-fn short_reason(e: &anyhow::Error) -> String {
+pub(crate) fn short_reason(e: &anyhow::Error) -> String {
     const MAX: usize = 200;
     let reason = format!("{e:#}");
     match reason.char_indices().nth(MAX) {
@@ -704,7 +671,7 @@ fn normalize(path: &Path) -> PathBuf {
     out
 }
 
-fn format_duration(d: Duration) -> String {
+pub(crate) fn format_duration(d: Duration) -> String {
     let s = d.as_secs();
     format!("{:02}h{:02}m{:02}s", s / 3600, s / 60 % 60, s % 60)
 }
@@ -712,6 +679,7 @@ fn format_duration(d: Duration) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::process::exit_code;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn config() -> Config {
@@ -799,8 +767,10 @@ mod tests {
     }
 
     impl Runner for FakeRunner {
-        fn run(&self, _: &Path, args: &[OsString], cwd: &Path) -> Result<Exit> {
-            assert!(cwd.ends_with("sightglass/benchmarks"));
+        fn run(&self, command: &Command) -> Result<Exit> {
+            assert!(command.cwd.ends_with("sightglass/benchmarks"));
+            assert!(command.env.is_empty());
+            let args = &command.args;
             let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
             self.max_in_flight.fetch_max(now, Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(10));
@@ -827,8 +797,8 @@ mod tests {
                 .any(|&(w, i)| wasm.contains(w) && i == iteration)
             {
                 return Ok(Exit {
-                    success: false,
-                    status: "exit status: 1".into(),
+                    status: exit_code(1),
+                    stdout: String::new(),
                     stderr: "some output\nboom\n\n".into(),
                 });
             }
@@ -841,8 +811,8 @@ mod tests {
             )
             .unwrap();
             Ok(Exit {
-                success: true,
-                status: "exit status: 0".into(),
+                status: exit_code(0),
+                stdout: String::new(),
                 stderr: String::new(),
             })
         }
@@ -1162,8 +1132,8 @@ stdout:
 
         let err = check(
             &Exit {
-                success: false,
-                status: "exit status: 1".into(),
+                status: exit_code(1),
+                stdout: String::new(),
                 stderr: CALLGRIND_FAILURE.into(),
             },
             Path::new("/nonexistent.csv"),
@@ -1194,18 +1164,14 @@ stdout:
     fn missing_output_is_a_failure() {
         struct NoOutput;
         impl Runner for NoOutput {
-            fn run(&self, _: &Path, args: &[OsString], _: &Path) -> Result<Exit> {
-                let wasm = args.last().unwrap().to_str().unwrap();
+            fn run(&self, command: &Command) -> Result<Exit> {
+                let wasm = command.args.last().unwrap().to_str().unwrap();
                 if wasm.starts_with("a/") {
-                    return FakeRunner::default().run(
-                        Path::new(""),
-                        args,
-                        Path::new("sightglass/benchmarks"),
-                    );
+                    return FakeRunner::default().run(command);
                 }
                 Ok(Exit {
-                    success: true,
-                    status: "exit status: 0".into(),
+                    status: exit_code(0),
+                    stdout: String::new(),
                     stderr: String::new(),
                 })
             }

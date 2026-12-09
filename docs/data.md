@@ -1,6 +1,8 @@
 # Data
 
-`benchmark-data/NNNNN/` holds one run: `sightglass.csv.gz` and `metadata.toml`.
+`benchmark-data/NNNNN/` holds one run: `sightglass.csv.gz` and `metadata.toml`,
+and `microbenchmarks.csv.gz` if the run measured Wasmtime's microbenchmarks
+(see [microbenchmarks.md](microbenchmarks.md)).
 
 * Run directories are written once and never edited. Fix bad data with a new
   run or an entry in `benchmark-data/excluded.toml`, which hides a run from the

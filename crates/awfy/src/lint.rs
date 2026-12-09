@@ -15,16 +15,35 @@ fn lint(data: &DataDir) -> Result<Vec<String>> {
             .map(|e| Ok(e?.file_name().to_string_lossy().into_owned()))
             .collect::<Result<_>>()?;
         names.sort();
+        let has_micro = names.iter().any(|n| n == runs::MICRO_CSV);
+        names.retain(|n| n != runs::MICRO_CSV);
         if names != [runs::METADATA, runs::CSV] {
             problems.push(format!(
-                "{run}: expected exactly {} and {}, found: {}",
+                "{run}: expected exactly {} and {}, and optionally {}, found: {}",
                 runs::METADATA,
                 runs::CSV,
+                runs::MICRO_CSV,
                 names.join(", ")
             ));
         }
-        if let Err(e) = data.metadata(run) {
-            problems.push(format!("{run}: {e:#}"));
+        match data.metadata(run) {
+            Ok(metadata) => {
+                if metadata.microbenchmarks.is_some() != has_micro {
+                    problems.push(format!(
+                        "{run}: [microbenchmarks] in {} and {} must be present together",
+                        runs::METADATA,
+                        runs::MICRO_CSV
+                    ));
+                }
+            }
+            Err(e) => problems.push(format!("{run}: {e:#}")),
+        }
+        match data.micro_measurements(run) {
+            Ok(Some(m)) if m.is_empty() => {
+                problems.push(format!("{run}: {} has no rows", runs::MICRO_CSV))
+            }
+            Ok(_) => {}
+            Err(e) => problems.push(format!("{run}: {e:#}")),
         }
         match data.measurements(run) {
             Ok(m) if m.is_empty() => problems.push(format!("{run}: {} has no rows", runs::CSV)),
@@ -152,6 +171,25 @@ mod tests {
         assert!(has("excludes run 00077"), "{problems:#?}");
         assert!(has("0007: not a five-digit run number"), "{problems:#?}");
         assert_eq!(problems.len(), 8, "{problems:#?}");
+    }
+
+    #[test]
+    fn microbenchmarks_need_their_metadata() {
+        let tmp = fixture_copy();
+        let data = DataDir::new(tmp.path());
+        let p = |run: &str| data.path().join(run).join(runs::MICRO_CSV);
+        // 00005 has both: drop the CSV. 00001 has neither: add one.
+        std::fs::remove_file(p("00005")).unwrap();
+        std::fs::copy(p("00006"), p("00001")).unwrap();
+        let problems = lint(&data).unwrap();
+        assert_eq!(problems.len(), 2, "{problems:#?}");
+        assert!(
+            problems
+                .iter()
+                .all(|p| p.contains("must be present together")),
+            "{problems:#?}"
+        );
+        assert!(problems[0].starts_with("00001"), "{problems:#?}");
     }
 
     #[test]

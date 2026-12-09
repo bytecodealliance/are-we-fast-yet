@@ -12,6 +12,8 @@ pub mod latest;
 pub mod lint;
 mod markdown;
 pub mod metadata;
+pub mod micro;
+mod process;
 pub mod record;
 pub mod regressions;
 pub mod run;

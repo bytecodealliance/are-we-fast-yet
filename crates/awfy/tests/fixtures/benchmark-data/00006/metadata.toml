@@ -49,3 +49,12 @@ engine-flags = "--target x86_64-unknown-linux-gnu -Ccranelift-has-avx2"
 
 [failures]
 "pulldown-cmark/benchmark.wasm" = "exit status 1"
+
+[microbenchmarks]
+iterations = 6
+
+[microbenchmarks.failures]
+compile = "iteration 3: exit status: 101: boom"
+
+[microbenchmarks.unmeasured]
+"call/sync/no-hook/core - host-to-wasm - typed - new" = "no wasmtime-bench dump; does it time with wasmtime_bench_util::Timer?"

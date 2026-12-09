@@ -14,6 +14,10 @@ pub const METADATA: &str = "metadata.toml";
 /// The gzipped CSV sightglass data file's name.
 pub const CSV: &str = "sightglass.csv.gz";
 
+/// The gzipped CSV of Wasmtime's microbenchmarks, in the same format as
+/// [`CSV`]. Present only in runs that ran them; see `docs/microbenchmarks.md`.
+pub const MICRO_CSV: &str = "microbenchmarks.csv.gz";
+
 /// The excluded runs file name.
 pub const EXCLUDED: &str = "excluded.toml";
 
@@ -166,6 +170,16 @@ impl DataDir {
         read_csv_gz(&self.run_dir(run).join(CSV))
     }
 
+    /// Get a run's microbenchmark measurements, or `None` if it did not run
+    /// them.
+    pub fn micro_measurements(&self, run: RunNumber) -> Result<Option<Vec<Measurement<'static>>>> {
+        let path = self.run_dir(run).join(MICRO_CSV);
+        if !path.exists() {
+            return Ok(None);
+        }
+        read_csv_gz(&path).map(Some)
+    }
+
     /// Get the path to this benchmark data directory.
     pub fn path(&self) -> &Path {
         &self.path
@@ -194,7 +208,10 @@ pub fn write_csv_gz(measurements: &[Measurement<'_>], writer: impl std::io::Writ
 }
 
 /// Write a Sightglass raw CSV, with headers.
-fn write_csv(measurements: &[Measurement<'_>], writer: impl std::io::Write) -> Result<()> {
+pub(crate) fn write_csv(
+    measurements: &[Measurement<'_>],
+    writer: impl std::io::Write,
+) -> Result<()> {
     let mut csv = csv::Writer::from_writer(writer);
     for m in measurements {
         csv.serialize(m)?;

@@ -1,0 +1,25 @@
+arch,engine,engine_flags,wasm,phase,event,count
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,virtual-cycles,1214
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,virtual-cycles,1218
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,virtual-cycles,1222
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,virtual-cycles,1226
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,virtual-cycles,1230
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,virtual-cycles,1234
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,instructions-retired,969
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,instructions-retired,973
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,instructions-retired,977
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,instructions-retired,981
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,instructions-retired,985
+x86_64,wasmtime,,call/sync/no-hook/core - host-to-wasm - typed - nop,Execution,instructions-retired,989
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,virtual-cycles,249980
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,virtual-cycles,249988
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,virtual-cycles,249996
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,virtual-cycles,250004
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,virtual-cycles,250012
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,virtual-cycles,250020
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,instructions-retired,199980
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,instructions-retired,199988
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,instructions-retired,199996
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,instructions-retired,200004
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,instructions-retired,200012
+x86_64,wasmtime,,trap/many-stack-frames-traps/100,Execution,instructions-retired,200020

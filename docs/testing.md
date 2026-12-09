@@ -11,6 +11,8 @@ and the site's JS.
   Sightglass output changes and runners that lack a pinned ISA flag.
 * **Site:** `node --test` for pure modules and Playwright against the fixture
   site.
+* **Microbenchmarks:** `awfy micro` is tested with a fake valgrind. CI does
+  not build Wasmtime's benches, which would take longer than the rest of CI.
 * **Workflows:** dispatch `benchmark.yml` from a branch with `dry-run` and a
   one-benchmark `suite`, then inspect the artifacts. Dispatch `bisect.yml`
   with `dry-run` and a recorded run that regressed, and inspect its job

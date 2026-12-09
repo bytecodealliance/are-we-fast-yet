@@ -122,5 +122,6 @@ fn options(scratch: Vec<std::path::PathBuf>) -> Options {
         suite: None,
         iterations: None,
         wasmtime_repo: None,
+        micro_scratch: None,
     }
 }

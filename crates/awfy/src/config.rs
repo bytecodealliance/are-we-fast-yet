@@ -17,6 +17,22 @@ pub struct Config {
     pub bisect: Bisect,
     /// Generated site config options.
     pub site: Site,
+    /// Wasmtime's Criterion microbenchmarks. Absent means they are not run.
+    #[serde(default)]
+    pub microbenchmarks: Option<Microbenchmarks>,
+}
+
+/// Config options for Wasmtime's Criterion microbenchmarks. See
+/// `docs/microbenchmarks.md`.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Microbenchmarks {
+    /// Callgrind iterations per target. Each is its own work unit.
+    pub iterations: u32,
+    /// Bench targets to the Criterion filter regex that picks their benchmarks.
+    /// If a key is not present then no filter will be applied (so all
+    /// benchmarks will run).
+    pub target_filters: std::collections::BTreeMap<String, String>,
 }
 
 /// Benchmarking config options.

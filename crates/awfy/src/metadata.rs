@@ -34,6 +34,27 @@ pub struct Metadata {
     /// Wasm path to a short reason, for benchmarks with no rows in the CSV.
     #[serde(default)]
     pub failures: BTreeMap<String, String>,
+    /// Wasmtime's Criterion microbenchmarks, when they ran. Recorded in
+    /// `microbenchmarks.csv.gz`; see `docs/microbenchmarks.md`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub microbenchmarks: Option<Microbenchmarks>,
+}
+
+/// How the microbenchmarks ran. Written by `awfy micro` as its scratch
+/// directory's `micro-summary.toml`, and copied here by `awfy record`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Microbenchmarks {
+    /// Callgrind iterations per benchmark target.
+    pub iterations: u32,
+    /// Benchmark target to a short reason, for targets with failed iterations.
+    #[serde(default)]
+    pub failures: BTreeMap<String, String>,
+    /// Benchmark to a short reason, for benchmarks that ran but were not
+    /// measured. Likely because they weren't properly configured to dump
+    /// callgrind output.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unmeasured: BTreeMap<String, String>,
 }
 
 /// Wasmtime metadata.
@@ -138,6 +159,8 @@ struct MetadataV1 {
     config: RunConfig,
     #[serde(default)]
     failures: BTreeMap<String, String>,
+    #[serde(default)]
+    microbenchmarks: Option<Microbenchmarks>,
 }
 
 impl From<MetadataV1> for Metadata {
@@ -163,6 +186,7 @@ impl From<MetadataV1> for Metadata {
             },
             config: v1.config,
             failures: v1.failures,
+            microbenchmarks: v1.microbenchmarks,
         }
     }
 }
@@ -336,6 +360,7 @@ pub(crate) mod tests {
                 engine_flags: "--target x86_64-unknown-linux-gnu".into(),
             },
             failures: BTreeMap::new(),
+            microbenchmarks: None,
         }
     }
 
@@ -349,6 +374,21 @@ pub(crate) mod tests {
         m.failures
             .insert("bz2/benchmark.wasm".into(), "exit status 1".into());
         let text = m.to_toml().unwrap();
+        assert_eq!(Metadata::parse(&text).unwrap(), m);
+    }
+
+    #[test]
+    fn microbenchmarks_round_trip() {
+        let mut m = example();
+        // Absent when they did not run, so older runs are unchanged.
+        assert!(!m.to_toml().unwrap().contains("microbenchmarks"));
+        m.microbenchmarks = Some(Microbenchmarks {
+            iterations: 6,
+            failures: [("trap".to_string(), "iteration 2: boom".to_string())].into(),
+            unmeasured: [("call/new".to_string(), "no dump".to_string())].into(),
+        });
+        let text = m.to_toml().unwrap();
+        assert!(text.contains("[microbenchmarks]\n"), "{text}");
         assert_eq!(Metadata::parse(&text).unwrap(), m);
     }
 
