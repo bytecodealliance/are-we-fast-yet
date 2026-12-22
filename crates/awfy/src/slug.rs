@@ -1,5 +1,6 @@
 //! Benchmark slugs, for site file names and URLs. `site/js/slug.js` must
-//! match; `site/tests/slug-cases.json` holds cases both test.
+//! match; `site/tests/slug-cases.json` and
+//! `site/tests/micro-file-name-cases.json` hold cases both test.
 
 /// `bz2/benchmark.wasm` becomes `bz2-benchmark`: drop `.wasm`, turn `/` into
 /// `-`, and any other character outside `[A-Za-z0-9._-]` into `_`.
@@ -17,9 +18,49 @@ pub fn slug(benchmark: &str) -> String {
         .collect()
 }
 
+/// A microbenchmark's file name under the site's `data/microbenchmarks/`,
+/// without `.json`. Bytes in `[A-Za-z0-9.-]` are kept and every other byte
+/// becomes `_` and two uppercase hex digits.
+///
+/// Unlike [`slug`], this is lossless, because microbenchmark names come from
+/// the wasmtime repo and could theoretically collide otherwise.
+pub fn micro_file_name(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for b in name.bytes() {
+        if b.is_ascii_alphanumeric() || b == b'.' || b == b'-' {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("_{b:02X}"));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The cases `site/js/slug.js`'s `microFileName` is also tested against.
+    #[test]
+    fn shared_micro_file_name_cases() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../site/tests/micro-file-name-cases.json");
+        let cases: Vec<(String, String)> =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert!(cases.len() > 3);
+        for (name, want) in cases {
+            assert_eq!(micro_file_name(&name), want, "{name}");
+        }
+    }
+
+    /// Names that `slug` would merge get files of their own.
+    #[test]
+    fn micro_file_names_are_distinct() {
+        let names = ["call/a b", "call/a_b", "call/a:b", "call-a_b"];
+        let files: std::collections::BTreeSet<_> =
+            names.iter().map(|n| micro_file_name(n)).collect();
+        assert_eq!(files.len(), names.len());
+    }
 
     /// The cases `site/js/slug.js` is also tested against.
     #[test]

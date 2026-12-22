@@ -67,6 +67,8 @@ fn site_writes_static_files_and_json() {
             "data/benchmarks/bz2-benchmark.json",
             "data/benchmarks/pulldown-cmark-benchmark.json",
             "data/index.json",
+            "data/microbenchmarks/call_2Fsync_2Fno-hook_2Fcore_20-_20host-to-wasm_20-_20typed_20-_20nop.json",
+            "data/microbenchmarks/trap_2Fmany-stack-frames-traps_2F100.json",
             "data/runs/00001.json",
             "data/runs/00002.json",
             "data/runs/00003.json",

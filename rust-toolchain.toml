@@ -1,5 +1,5 @@
 # Part of the environment fingerprint: this also builds Wasmtime in
 # `benchmark.yml`. Bump deliberately, in its own PR.
 [toolchain]
-channel = "1.99.0"
+channel = "1.100.0"
 components = ["rustfmt", "clippy", "rust-analyzer"]

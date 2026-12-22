@@ -6,7 +6,7 @@ use crate::fingerprint::Fingerprint;
 use crate::metadata::{Metadata, Timestamp};
 use crate::regressions::{VIRTUAL_CYCLES, display};
 use crate::runs::{DataDir, RunNumber};
-use crate::slug::slug;
+use crate::slug::{micro_file_name, slug};
 use anyhow::{Context, Result, bail};
 use serde::{Serialize, Serializer};
 use sightglass_analysis::geomean::{self, GEOMEAN};
@@ -59,6 +59,8 @@ struct Index {
     runs: Vec<IndexRun>,
     /// The benchmarks available.
     benchmarks: Vec<String>,
+    /// Wasmtime's Criterion microbenchmarks available, by name.
+    microbenchmarks: Vec<String>,
     /// The benchmark phases available.
     phases: Vec<String>,
     /// The benchmark metrics available.
@@ -111,6 +113,8 @@ struct RunPage {
     metadata: serde_json::Value,
     /// Virtual cycles for every (benchmark, phase) in this run, Geomean first.
     changes: Vec<RunChange>,
+    /// Virtual cycles for every microbenchmark in this run.
+    microbenchmark_changes: Vec<RunChange>,
 }
 
 /// The summarized change for a particular run, compared to its previous
@@ -205,6 +209,8 @@ struct Run {
     metadata: Metadata,
     /// `(benchmark, phase, event)` to its statistics, Geomean included.
     stats: BTreeMap<(String, Phase, String), Stat>,
+    /// The same for its microbenchmarks, if it ran them. No Geomean.
+    micro: BTreeMap<(String, Phase, String), Stat>,
 }
 
 /// Run `awfy site` with the given options.
@@ -289,10 +295,15 @@ fn load(data: &DataDir) -> Result<Vec<Run>> {
             // A geomean over a different set of benchmarks is not comparable
             // with its neighbors.
             let with_geomean = metadata.failures.is_empty();
+            let micro = data
+                .micro_measurements(number)?
+                .map(|m| stats(&m, false))
+                .unwrap_or_default();
             Ok(Run {
                 number,
                 metadata,
                 stats: stats(&measurements, with_geomean),
+                micro,
             })
         })
         .collect()
@@ -412,10 +423,17 @@ fn generate(runs: &[Run], repo: &str, now: Timestamp) -> Result<Vec<(PathBuf, St
     let mut benchmarks = BTreeSet::new();
     let mut phases = BTreeSet::new();
     let mut metrics = BTreeSet::new();
+    let mut micro_names = BTreeSet::new();
     for run in runs {
         for (b, p, e) in run.stats.keys() {
             benchmarks.insert(b.clone());
             phases.insert(*p);
+            metrics.insert(e.clone());
+        }
+        // phase doesn't matter for microbenchmarks - they only measure one
+        // thing.
+        for (b, _, e) in run.micro.keys() {
+            micro_names.insert(b.clone());
             metrics.insert(e.clone());
         }
     }
@@ -466,58 +484,33 @@ fn generate(runs: &[Run], repo: &str, now: Timestamp) -> Result<Vec<(PathBuf, St
             })
             .collect(),
         benchmarks: benchmarks.clone(),
+        microbenchmarks: micro_names.iter().cloned().collect(),
         phases: phases.iter().map(Phase::to_string).collect(),
         metrics,
     };
     files.push(("index.json".into(), serde_json::to_string(&index)?));
 
     for benchmark in &benchmarks {
-        let mut series = Series::new();
-        for run in runs {
-            for ((b, phase, event), stat) in &run.stats {
-                if b == benchmark {
-                    series
-                        .entry(phase.to_string())
-                        .or_default()
-                        .entry(event.clone())
-                        .or_default()
-                        .push((
-                            run.number,
-                            Num::count(stat.center),
-                            Num::percent(stat.noise),
-                        ));
-                }
-            }
-        }
         let json = serde_json::to_string(&BenchmarkSeries {
             benchmark: benchmark.clone(),
-            series,
+            series: series(runs, benchmark, |r| &r.stats),
         })?;
         files.push((format!("benchmarks/{}.json", slug(benchmark)).into(), json));
+    }
+    for name in &micro_names {
+        let json = serde_json::to_string(&BenchmarkSeries {
+            benchmark: name.clone(),
+            series: series(runs, name, |r| &r.micro),
+        })?;
+        files.push((
+            format!("microbenchmarks/{}.json", micro_file_name(name)).into(),
+            json,
+        ));
     }
 
     for (i, run) in runs.iter().enumerate() {
         let previous = i.checked_sub(1).map(|i| &runs[i]);
-        let mut changes: Vec<RunChange> = run
-            .stats
-            .iter()
-            .filter(|((_, _, e), _)| e == VIRTUAL_CYCLES)
-            .map(|((b, phase, e), stat)| {
-                let before = previous
-                    .and_then(|p| p.stats.get(&(b.clone(), *phase, e.clone())))
-                    .copied();
-                RunChange {
-                    benchmark: b.clone(),
-                    phase: phase.to_string(),
-                    median: Num::count(stat.center),
-                    noise: Num::percent(stat.noise),
-                    previous: before.map(|b| Num::count(b.center)),
-                    previous_noise: before.map(|b| Num::percent(b.noise)),
-                    change: before.map(|b| Num::ratio((stat.center - b.center) / b.center)),
-                    benchmarks: stat.benchmarks,
-                }
-            })
-            .collect();
+        let mut changes = run_changes(&run.stats, previous.map(|p| &p.stats));
         changes.sort_by_key(|c| c.benchmark != GEOMEAN);
         let page = RunPage {
             run: run.number,
@@ -525,6 +518,7 @@ fn generate(runs: &[Run], repo: &str, now: Timestamp) -> Result<Vec<(PathBuf, St
             fingerprint_change: fingerprint_changes[i].clone(),
             metadata: metadata_json(&run.metadata)?,
             changes,
+            microbenchmark_changes: run_changes(&run.micro, previous.map(|p| &p.micro)),
         };
         files.push((
             format!("runs/{}.json", run.number).into(),
@@ -532,6 +526,59 @@ fn generate(runs: &[Run], repo: &str, now: Timestamp) -> Result<Vec<(PathBuf, St
         ));
     }
     Ok(files)
+}
+
+/// One benchmark's points across `runs`, from the statistics `stats` picks.
+fn series(
+    runs: &[Run],
+    benchmark: &str,
+    stats: impl Fn(&Run) -> &BTreeMap<(String, Phase, String), Stat>,
+) -> Series {
+    let mut series = Series::new();
+    for run in runs {
+        for ((b, phase, event), stat) in stats(run) {
+            if b == benchmark {
+                series
+                    .entry(phase.to_string())
+                    .or_default()
+                    .entry(event.clone())
+                    .or_default()
+                    .push((
+                        run.number,
+                        Num::count(stat.center),
+                        Num::percent(stat.noise),
+                    ));
+            }
+        }
+    }
+    series
+}
+
+/// Virtual cycles for every (benchmark, phase) in `stats`, against
+/// `previous`.
+fn run_changes(
+    stats: &BTreeMap<(String, Phase, String), Stat>,
+    previous: Option<&BTreeMap<(String, Phase, String), Stat>>,
+) -> Vec<RunChange> {
+    stats
+        .iter()
+        .filter(|((_, _, e), _)| e == VIRTUAL_CYCLES)
+        .map(|((b, phase, e), stat)| {
+            let before = previous
+                .and_then(|p| p.get(&(b.clone(), *phase, e.clone())))
+                .copied();
+            RunChange {
+                benchmark: b.clone(),
+                phase: phase.to_string(),
+                median: Num::count(stat.center),
+                noise: Num::percent(stat.noise),
+                previous: before.map(|b| Num::count(b.center)),
+                previous_noise: before.map(|b| Num::percent(b.noise)),
+                change: before.map(|b| Num::ratio((stat.center - b.center) / b.center)),
+                benchmarks: stat.benchmarks,
+            }
+        })
+        .collect()
 }
 
 /// `metadata.toml` as JSON. Via TOML text, since `toml`'s datetimes serialize
@@ -591,6 +638,11 @@ mod tests {
             ("benchmarks/bz2-benchmark.json", "benchmark-bz2"),
             ("benchmarks/Geomean.json", "benchmark-geomean"),
             ("runs/00003.json", "run-00003"),
+            ("runs/00006.json", "run-00006"),
+            (
+                "microbenchmarks/call_2Fsync_2Fno-hook_2Fcore_20-_20host-to-wasm_20-_20typed_20-_20nop.json",
+                "microbenchmark-call",
+            ),
         ] {
             assert_snapshot(
                 &format!("site/{name}.json"),
@@ -610,6 +662,8 @@ mod tests {
                 "benchmarks/bz2-benchmark.json",
                 "benchmarks/pulldown-cmark-benchmark.json",
                 "index.json",
+                "microbenchmarks/call_2Fsync_2Fno-hook_2Fcore_20-_20host-to-wasm_20-_20typed_20-_20nop.json",
+                "microbenchmarks/trap_2Fmany-stack-frames-traps_2F100.json",
                 "runs/00001.json",
                 "runs/00002.json",
                 "runs/00003.json",
@@ -678,6 +732,65 @@ mod tests {
     }
 
     #[test]
+    fn microbenchmarks_are_separate() {
+        let files = files();
+        let index = &files["index.json"];
+        assert_eq!(
+            index["microbenchmarks"],
+            serde_json::json!([
+                "call/sync/no-hook/core - host-to-wasm - typed - nop",
+                "trap/many-stack-frames-traps/100",
+            ])
+        );
+        // Not among the benchmarks, so not in the overview grid or the
+        // Geomean.
+        let benchmarks = index["benchmarks"].as_array().unwrap();
+        assert!(
+            benchmarks
+                .iter()
+                .all(|b| !b.as_str().unwrap().starts_with("call/"))
+        );
+        let geomean = &files["benchmarks/Geomean.json"]["series"]["execution"]["virtual-cycles"];
+        let without: Vec<Run> = load(&DataDir::new(&fixtures()))
+            .unwrap()
+            .into_iter()
+            .map(|r| Run {
+                micro: BTreeMap::new(),
+                ..r
+            })
+            .collect();
+        let without: BTreeMap<_, _> = generate(&without, "a/b", now())
+            .unwrap()
+            .into_iter()
+            .collect();
+        let geomean_without: serde_json::Value =
+            serde_json::from_str(&without[Path::new("benchmarks/Geomean.json")]).unwrap();
+        assert_eq!(
+            geomean,
+            &geomean_without["series"]["execution"]["virtual-cycles"]
+        );
+
+        // Only runs that ran them have points, and their pages list them.
+        let points = &files["microbenchmarks/trap_2Fmany-stack-frames-traps_2F100.json"]["series"]
+            ["execution"]["virtual-cycles"];
+        let runs: Vec<u64> = points
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p[0].as_u64().unwrap())
+            .collect();
+        assert_eq!(runs, [5, 6]);
+        assert_eq!(
+            files["runs/00003.json"]["microbenchmark-changes"],
+            serde_json::json!([])
+        );
+        assert_eq!(
+            files["runs/00005.json"]["microbenchmark-changes"][0]["change"],
+            serde_json::Value::Null
+        );
+    }
+
+    #[test]
     fn numbers() {
         let json = |n: Num| serde_json::to_string(&n).unwrap();
         assert_eq!(json(Num::count(1000000.0)), "1000000");
@@ -693,6 +806,7 @@ mod tests {
             number: RunNumber::new(1).unwrap(),
             metadata: crate::metadata::tests::example(),
             stats: BTreeMap::new(),
+            micro: BTreeMap::new(),
         };
         for b in ["a/b.wasm", "a-b.wasm"] {
             run.stats.insert(

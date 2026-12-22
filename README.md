@@ -4,8 +4,9 @@ Continuous [Sightglass](https://github.com/bytecodealliance/sightglass)
 benchmarking for Wasmtime and Cranelift. A GitHub Actions run every three
 hours measures the latest Wasmtime `main` under callgrind, commits the raw
 results to `benchmark-data/`, files an issue for significant regressions, and
-publishes trend plots to GitHub Pages. See [`docs/`](docs/README.md) for the
-design.
+publishes trend plots to GitHub Pages. Each run also measures Wasmtime's own
+Criterion microbenchmarks, which the site tracks separately from the suite
+and its Geomean. See [`docs/`](docs/README.md) for the design.
 
 ## Build and test
 

@@ -4,6 +4,7 @@ import { Data, benchmarkForSlug, joinSeries, seriesPoints } from "../../js/data.
 
 const index = {
   benchmarks: ["Geomean", "bz2/benchmark.wasm"],
+  microbenchmarks: ["call/a b", "call/a_b"],
   runs: [
     { run: 1, wasmtime: "a".repeat(40), date: "2026-10-01T00:00:00Z", "fingerprint-change": null },
     { run: 3, wasmtime: "c".repeat(40), date: "2026-10-03T00:00:00Z", "fingerprint-change": null },
@@ -57,6 +58,13 @@ test("slugs map back to benchmarks", () => {
   assert.equal(benchmarkForSlug(index, "bz2-benchmark"), "bz2/benchmark.wasm");
   assert.equal(benchmarkForSlug(index, "Geomean"), "Geomean");
   assert.equal(benchmarkForSlug(index, "nope"), null);
+});
+
+test("fetches microbenchmarks by their lossless file name", async () => {
+  const fetched = [];
+  const data = new Data("d/", async (url) => (fetched.push(url), { ok: true, json: async () => ({}) }));
+  for (const name of index.microbenchmarks) await data.microbenchmark(name);
+  assert.deepEqual(fetched, ["d/microbenchmarks/call_2Fa_20b.json", "d/microbenchmarks/call_2Fa_5Fb.json"]);
 });
 
 test("fetches by slug and caches", async () => {

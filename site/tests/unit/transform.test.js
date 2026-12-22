@@ -8,6 +8,7 @@ import {
   formatInstant,
   formatNoise,
   formatTicks,
+  groupMicrobenchmarks,
   noiseBand,
   relativeToFirstVisible,
   shortSha,
@@ -113,4 +114,20 @@ test("noise is formatted with enough digits to be visible", () => {
   assert.equal(formatNoise(0), "0.000%");
   assert.equal(formatNoise(null), "");
   assert.equal(formatNoise(undefined), "");
+});
+
+test("groups microbenchmarks by target", () => {
+  const groups = groupMicrobenchmarks(["trap/b", "call/sync/x", "call/async/y", "loose"]);
+  assert.deepEqual(groups, [
+    {
+      target: "call",
+      entries: [
+        { name: "call/async/y", label: "async/y" },
+        { name: "call/sync/x", label: "sync/x" },
+      ],
+    },
+    { target: "loose", entries: [{ name: "loose", label: "loose" }] },
+    { target: "trap", entries: [{ name: "trap/b", label: "b" }] },
+  ]);
+  assert.deepEqual(groupMicrobenchmarks(undefined), []);
 });

@@ -27,6 +27,11 @@
   <div class="plot" id="geomean"></div>
   <h2>Benchmarks</h2>
   <div class="grid" id="grid"></div>
+  <section id="microbenchmarks" hidden>
+    <h2>Microbenchmarks</h2>
+    <p class="muted">Wasmtime's own Criterion benchmarks from <a href="https://github.com/bytecodealliance/wasmtime/tree/main/benches"><code>benches/</code></a>, one call of each benchmark's routine under callgrind, setup excluded. Tracked separately: they are not in the Geomean and file no regression issues. All are execution, whatever the phase above.</p>
+    <div id="micro-groups"></div>
+  </section>
 </main>
 </body>
 </html>

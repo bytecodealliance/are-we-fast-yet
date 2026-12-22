@@ -1,4 +1,5 @@
-// benchmark.html?b=<slug>&metric=<m>: one plot per phase.
+// benchmark.html?b=<slug>&metric=<m>: one plot per phase. With m=<name>
+// instead of b, a microbenchmark, which has only the execution phase.
 
 import { Data, benchmarkForSlug, joinSeries, seriesPoints } from "./data.js";
 import { el, relToggle, replaceState, select, showError, start } from "./page.js";
@@ -12,19 +13,40 @@ start(async () => {
   const { state, errors } = parseState(location.search, index);
   errors.forEach((e) => showError(`Ignoring ${e}.`));
 
-  if (!state.b) {
+  if (!state.b && !state.m) {
     showError("No benchmark given. Pick one from the overview.");
     return;
   }
-  const benchmark = benchmarkForSlug(index, state.b);
-  if (!benchmark) {
-    showError(`Unknown benchmark "${state.b}". Pick one from the overview.`);
-    return;
+  let benchmark, json, phases;
+  if (state.b) {
+    benchmark = benchmarkForSlug(index, state.b);
+    if (!benchmark) {
+      showError(`Unknown benchmark "${state.b}". Pick one from the overview.`);
+      return;
+    }
+    json = await data.benchmark(benchmark);
+    phases = index.phases;
+  } else {
+    if (!(index.microbenchmarks ?? []).includes(state.m)) {
+      showError(`Unknown microbenchmark "${state.m}". Pick one from the overview.`);
+      return;
+    }
+    benchmark = state.m;
+    json = await data.microbenchmark(benchmark);
+    phases = ["execution"];
+    document
+      .getElementById("controls")
+      .before(
+        el(
+          "p",
+          { class: "muted" },
+          "A Wasmtime Criterion microbenchmark: one call of its routine under callgrind, setup excluded. Tracked separately from the Sightglass suite and its Geomean.",
+        ),
+      );
   }
   document.title = `${benchmark} - Are we fast yet?`;
   document.getElementById("title").textContent = benchmark;
 
-  const json = await data.benchmark(benchmark);
   const markers = fingerprintMarkers(index.runs);
   const box = document.getElementById("plots");
   let plots = [];
@@ -42,7 +64,7 @@ start(async () => {
     plots.forEach((p) => p.destroy());
     plots = [];
     box.replaceChildren();
-    for (const phase of index.phases) {
+    for (const phase of phases) {
       const series = joinSeries(index, seriesPoints(json, phase, state.metric));
       const section = el("section", {}, el("h2", {}, phase));
       const plotBox = el("div", { class: "plot" });

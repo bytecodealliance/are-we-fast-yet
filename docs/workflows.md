@@ -10,9 +10,13 @@
   * `measure` is a three-way matrix, one job per shard (see
     [architecture.md](architecture.md)), each running `awfy run --shard` with
     those binaries and uploading its scratch directory.
+  * `micro`, beside the shards, builds Wasmtime's benches at the same commit
+    and runs `awfy micro` (see [microbenchmarks.md](microbenchmarks.md)). It
+    may fail without failing the run.
   * `record` passes every shard's scratch directory to `awfy record`, which
-    refuses a run missing a shard, then pushes, checks for regressions, and
-    starts `bisect.yml` if it finds any.
+    refuses a run missing a shard, and the microbenchmarks' if `micro`
+    succeeded, then pushes, checks for regressions, and starts `bisect.yml` if
+    it finds any.
 * `bisect.yml`: attribute a run's regressions to commits and file the issue.
   See [regressions.md](regressions.md). It has no `concurrency` group, so it
   never holds up the next benchmark run. `plan` writes the matrix, `measure`

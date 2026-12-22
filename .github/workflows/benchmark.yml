@@ -192,8 +192,87 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Wasmtime's own Criterion benchmarks, tracked apart from the suite, on a
+  # runner of their own beside the shards. See docs/microbenchmarks.md. This
+  # job may fail without failing the run: `record` then records the run
+  # without microbenchmarks.
+  micro:
+    needs: prepare
+    if: needs.prepare.outputs.skip == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    continue-on-error: true
+    outputs:
+      ok: ${{ steps.micro.outputs.ok }}
+    env:
+      SHA: ${{ needs.prepare.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          submodules: recursive
+
+      # The checkout and `target/` `prepare` built the engine in and saved.
+      # Restore only: saving would race `prepare`'s entry for the same key.
+      - name: Restore Wasmtime build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wasmtime-build
+          key: wasmtime-build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}-${{ needs.prepare.outputs.sha }}
+          restore-keys: wasmtime-build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}-
+
+      # Checks out the commit in the build directory, and is a no-op build
+      # when the cache held `prepare`'s.
+      - name: Check out Wasmtime
+        uses: ./.github/actions/build-engine
+        with:
+          revision: ${{ needs.prepare.outputs.sha }}
+          out: ${{ runner.temp }}/engine
+
+      - name: Install Valgrind
+        uses: ./.github/actions/install-valgrind
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binaries
+          path: ${{ runner.temp }}/bin
+
+      - name: Build microbenchmarks
+        run: |
+          RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          export RUSTUP_TOOLCHAIN
+          # The benches depend on test programs built for these.
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" wasm32-wasip1 wasm32-wasip2 wasm32-wasip3 wasm32-unknown-unknown
+          cd "$RUNNER_TEMP/wasmtime-build"
+          # One codegen unit, as the engine is built; see Sightglass's
+          # engines/wasmtime/build.rs. The root package's benches, and
+          # wasmtime-wasi-http's, which needs its test programs built in release.
+          CARGO_PROFILE_BENCH_CODEGEN_UNITS=1 cargo bench --locked --no-run --message-format=json \
+            -p wasmtime-cli -p wasmtime-wasi-http --features test-programs-artifacts/release-artifacts \
+            > "$RUNNER_TEMP/micro-benches.json"
+
+      - name: awfy micro
+        id: micro
+        run: |
+          # Artifacts don't keep the executable bit.
+          chmod +x "$RUNNER_TEMP/bin/awfy"
+          "$RUNNER_TEMP/bin/awfy" micro \
+            --cargo-messages "$RUNNER_TEMP/micro-benches.json" \
+            --out "$RUNNER_TEMP/micro-scratch"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: micro-scratch
+          path: ${{ runner.temp }}/micro-scratch
+          if-no-files-found: error
+          retention-days: 7
+
   record:
-    needs: [prepare, measure]
+    needs: [prepare, measure, micro]
+    # Runs even if `micro` failed: the run is then recorded without
+    # microbenchmarks.
+    if: ${{ !cancelled() && needs.measure.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -235,12 +314,25 @@ jobs:
           pattern: scratch-*
           path: ${{ runner.temp }}/scratch
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.micro.outputs.ok == 'true'
+        with:
+          name: micro-scratch
+          path: ${{ runner.temp }}/micro-scratch
+
+      - name: Report microbenchmark failure
+        if: needs.micro.result != 'skipped' && needs.micro.outputs.ok != 'true'
+        run: |
+          echo "::warning::Microbenchmarks failed; recording this run without them."
+          echo "Microbenchmarks failed; this run is recorded without them. See the logs." >> "$GITHUB_STEP_SUMMARY"
+
       - name: awfy record
         id: record
         env:
           SHA: ${{ needs.prepare.outputs.sha }}
           DATE: ${{ steps.wasmtime.outputs.date }}
           STARTED: ${{ needs.prepare.outputs.started }}
+          MICRO_SCRATCH: ${{ needs.micro.outputs.ok == 'true' && format('{0}/micro-scratch', runner.temp) || '' }}
         run: |
           scratch=()
           for dir in "$RUNNER_TEMP"/scratch/scratch-*; do
@@ -253,7 +345,8 @@ jobs:
             --started "$STARTED" \
             --workflow-run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --wasmtime-repo "$RUNNER_TEMP/wasmtime" \
-            ${SUITE:+--suite "$SUITE"})
+            ${SUITE:+--suite "$SUITE"} \
+            ${MICRO_SCRATCH:+--micro-scratch "$MICRO_SCRATCH"})
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
       - name: Commit and push

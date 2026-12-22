@@ -51,17 +51,39 @@ start(async () => {
         link(`${repo}/blob/main/benchmark-data/${run}/metadata.toml`, "metadata.toml"),
         ", ",
         link(`${repo}/raw/main/benchmark-data/${run}/sightglass.csv.gz`, "sightglass.csv.gz"),
+        m.microbenchmarks ? ", " : null,
+        m.microbenchmarks ? link(`${repo}/raw/main/benchmark-data/${run}/microbenchmarks.csv.gz`, "microbenchmarks.csv.gz") : null,
       ),
     ],
   ];
+  const failureList = (failures) =>
+    el("ul", {}, failures.map(([w, why]) => el("li", {}, el("code", {}, w), `: ${why}`)));
   const failures = Object.entries(m.failures ?? {});
-  if (failures.length) {
-    rows.push(["Failed", el("ul", {}, failures.map(([w, why]) => el("li", {}, el("code", {}, w), `: ${why}`)))]);
+  if (failures.length) rows.push(["Failed", failureList(failures)]);
+  if (m.microbenchmarks) {
+    rows.push(["Microbenchmark iterations", String(m.microbenchmarks.iterations)]);
+    const microFailures = Object.entries(m.microbenchmarks.failures ?? {});
+    if (microFailures.length) rows.push(["Failed microbenchmarks", failureList(microFailures)]);
+    const unmeasured = Object.entries(m.microbenchmarks.unmeasured ?? {});
+    if (unmeasured.length) rows.push(["Unmeasured microbenchmarks", failureList(unmeasured)]);
   }
   document.getElementById("summary").append(el("dl", {}, rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])));
 
   renderCommits(commitLog(m, previousSha));
-  renderTable(page.changes);
+  renderTable(document.getElementById("changes"), page.changes, {
+    href: (c) => `benchmark.html?b=${encodeURIComponent(slug(c.benchmark))}`,
+    note: `The Geomean aggregates ${aggregated(page.changes)} and has no samples of its own, so its noise is the standard error of those benchmarks' means \u2014 a different quantity, which shrinks as samples are added.`,
+  });
+  const micro = page["microbenchmark-changes"] ?? [];
+  if (micro.length) {
+    const known = new Set(index.microbenchmarks ?? []);
+    document.getElementById("microbenchmarks").hidden = false;
+    renderTable(document.getElementById("micro-changes"), micro, {
+      href: (c) => (known.has(c.benchmark) ? `benchmark.html?${new URLSearchParams({ m: c.benchmark })}` : null),
+      note: "Wasmtime's Criterion microbenchmarks, one call of each routine per sample. Not part of the Geomean.",
+      showPhase: false,
+    });
+  }
 });
 
 /** One entry per shard: which iterations it measured, and on what. */
@@ -134,18 +156,22 @@ function aggregated(changes) {
   return n.length === 1 ? `${n[0]} benchmarks` : `${n.join("/")} benchmarks, varying by phase`;
 }
 
-function renderTable(changes) {
-  const box = document.getElementById("changes");
+/**
+ * A sortable table of `changes` into `box`. `href(change)` links each
+ * benchmark (or null for none), `note` follows the table, and `showPhase`
+ * says whether to have a phase column.
+ */
+function renderTable(box, changes, { href, note, showPhase = true }) {
   let key = "change";
   let descending = true;
   const columns = [
     ["benchmark", "Benchmark", false],
-    ["phase", "Phase", false],
+    showPhase ? ["phase", "Phase", false] : null,
     ["median", "Virtual cycles", true],
     ["previous", "Previous", true],
     ["change", "Change", true],
     ["noise", "Noise", true],
-  ];
+  ].filter((c) => c);
 
   const draw = () => {
     const sorted = [...changes].sort((a, b) => {
@@ -173,8 +199,8 @@ function renderTable(changes) {
       el(
         "tr",
         {},
-        el("td", {}, el("a", { href: `benchmark.html?b=${encodeURIComponent(slug(c.benchmark))}` }, c.benchmark)),
-        el("td", {}, c.phase),
+        el("td", {}, href(c) ? el("a", { href: href(c) }, c.benchmark) : c.benchmark),
+        showPhase ? el("td", {}, c.phase) : null,
         el("td", { class: "num" }, formatCount(c.median)),
         el("td", { class: "num" }, formatCount(c.previous)),
         el("td", { class: `num ${c.change > 0 ? "worse" : c.change < 0 ? "better" : ""}` }, formatChange(c.change)),
@@ -187,7 +213,7 @@ function renderTable(changes) {
         "p",
         { class: "muted" },
         "Virtual cycles is the median of this run's samples, and noise how far they spread around it. ",
-        `The Geomean aggregates ${aggregated(changes)} and has no samples of its own, so its noise is the standard error of those benchmarks' means \u2014 a different quantity, which shrinks as samples are added.`,
+        note,
       ),
     );
   };

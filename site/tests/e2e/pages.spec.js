@@ -19,6 +19,62 @@ test("overview renders the Geomean and every benchmark", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("microbenchmarks have a collapsed section of their own", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("./");
+  const section = page.locator("#microbenchmarks");
+  await expect(section).toBeVisible();
+  // One group per bench target, closed, so nothing is drawn yet.
+  const groups = section.locator("details");
+  await expect(groups).toHaveCount(2);
+  await expect(groups.first().locator("summary")).toHaveText("call (1)");
+  await expect(section.locator("canvas")).toHaveCount(0);
+  // Not mixed into the benchmarks' grid, nor the Geomean.
+  await expect(page.locator("#grid .card")).toHaveCount(2);
+
+  await groups.first().locator("summary").click();
+  const card = groups.first().locator(".card");
+  await expect(card.locator("h3")).toHaveText("sync/no-hook/core - host-to-wasm - typed - nop");
+  await expect(card.locator("canvas")).toHaveCount(1);
+  // Microbenchmarks are all execution: another phase still plots them.
+  await page.getByLabel("Phase").selectOption("compilation");
+  await expect(groups.first()).toHaveAttribute("open", "");
+  await expect(card.locator("canvas")).toHaveCount(1);
+  await page.screenshot({ path: "test-results/overview-micro.png", fullPage: true });
+
+  await card.click();
+  await expect(page).toHaveURL(/benchmark\.html\?m=call%2Fsync%2Fno-hook%2Fcore\+-\+host-to-wasm\+-\+typed\+-\+nop$/);
+  await expect(page.locator("#title")).toHaveText("call/sync/no-hook/core - host-to-wasm - typed - nop");
+  await expect(page.locator("#plots canvas")).toHaveCount(1);
+  await expect(page.locator("#plots h2")).toHaveText("execution");
+  await page.screenshot({ path: "test-results/microbenchmark.png", fullPage: true });
+  expect(errors).toEqual([]);
+});
+
+test("run page lists microbenchmark changes separately", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("run.html?run=00006");
+  const micro = page.locator("#micro-changes");
+  await expect(micro.locator("tbody tr")).toHaveCount(2);
+  await expect(page.locator("#changes")).not.toContainText("host-to-wasm");
+  const row = micro.locator("tbody tr", { hasText: "host-to-wasm" });
+  await expect(row.locator("td").nth(3)).toHaveText("+2.00%");
+  await expect(row.locator("a")).toHaveAttribute("href", "benchmark.html?m=call%2Fsync%2Fno-hook%2Fcore+-+host-to-wasm+-+typed+-+nop");
+  await expect(page.locator("#summary")).toContainText("microbenchmarks.csv.gz");
+  await expect(page.locator("#summary")).toContainText("iteration 3: exit status: 101: boom");
+  await expect(page.locator("#summary")).toContainText("Unmeasured microbenchmarks");
+  await expect(page.locator("#summary")).toContainText("host-to-wasm - typed - new: no wasmtime-bench dump; does it time with wasmtime_bench_util::Timer?");
+  await page.screenshot({ path: "test-results/run-micro.png", fullPage: true });
+  expect(errors).toEqual([]);
+});
+
+test("runs without microbenchmarks have no section for them", async ({ page }) => {
+  await page.goto("run.html?run=00003");
+  await expect(page.locator("#changes tbody tr")).toHaveCount(9);
+  await expect(page.locator("#microbenchmarks")).toBeHidden();
+  await expect(page.locator("#summary")).not.toContainText("microbenchmarks.csv.gz");
+});
+
 test("changing a selector updates the URL", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("./");
@@ -132,7 +188,7 @@ test("the first run has no commits to list", async ({ page }) => {
 });
 
 test("bad parameters show a message", async ({ page }) => {
-  for (const url of ["benchmark.html", "benchmark.html?b=nope", "run.html", "run.html?run=99999", "run.html?run=abc"]) {
+  for (const url of ["benchmark.html", "benchmark.html?b=nope", "benchmark.html?m=nope", "run.html", "run.html?run=99999", "run.html?run=abc"]) {
     await page.goto(url);
     await expect(page.locator(".error").first()).toBeVisible();
   }

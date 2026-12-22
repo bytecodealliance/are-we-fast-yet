@@ -100,6 +100,23 @@ export function formatChange(r, decimals = 2) {
   return `${sign}${Math.abs(r * 100).toFixed(decimals)}%`;
 }
 
+/**
+ * Group `index.microbenchmarks`, a list of names, by bench target, the part of
+ * each name before the first `/`, as `[{target, entries}]` in name order. Each
+ * entry is `{name, label}`, where `label` is the name without the target.
+ */
+export function groupMicrobenchmarks(microbenchmarks) {
+  const groups = new Map();
+  for (const name of [...(microbenchmarks ?? [])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const i = name.indexOf("/");
+    const target = i < 0 ? name : name.slice(0, i);
+    const label = i < 0 ? name : name.slice(i + 1);
+    if (!groups.has(target)) groups.set(target, []);
+    groups.get(target).push({ name, label });
+  }
+  return [...groups].map(([target, entries]) => ({ target, entries }));
+}
+
 /** The Wasmtime repository, which commits link into. */
 export const WASMTIME_REPO = "https://github.com/bytecodealliance/wasmtime";
 

@@ -47,11 +47,16 @@ hardware or external services, benchmarking PRs, and backfilling history.
 * **Run time.** Unsharded runs took 60 to 130 minutes on 4 cores, depending
   on the runner's CPU. Sharded, a run takes about one starlingmonkey iteration
   plus about 5 minutes of setup per shard, so roughly 30 to 55 minutes. A run
-  is as slow as its slowest shard.
+  is as slow as its slowest shard. Microbenchmarks run on a runner of their
+  own beside the shards, so they add to a run's time only if they take longer
+  (see [microbenchmarks.md](microbenchmarks.md)).
 * **Microbenchmarks depend on Wasmtime's benches.** They measure only if
   Wasmtime's benches time themselves with `wasmtime_bench_util`;
   without it, or if a new bench times a region another way, its units fail
   (see [microbenchmarks.md](microbenchmarks.md)).
+* **Build cache size.** The microbenchmarks build in the engine's cached
+  `target/`, which makes each cache entry larger against the repository's
+  10 GB Actions cache limit.
 * **Pinned flags drift.** New Cranelift ISA flags stay off until added to
   `config.toml`.
 * **Determinism.** Callgrind variance is small but not zero: most benchmarks

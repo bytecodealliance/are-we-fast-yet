@@ -38,6 +38,7 @@ export function parseState(search, index) {
   const metrics = index?.metrics ?? [];
   const state = {
     b: params.get("b") || null,
+    m: params.get("m") || null,
     phase: pick("phase", phases, phases.includes(DEFAULT_PHASE) ? DEFAULT_PHASE : phases[0] ?? null),
     metric: pick("metric", metrics, metrics.includes(DEFAULT_METRIC) ? DEFAULT_METRIC : metrics[0] ?? null),
     run: null,
@@ -74,6 +75,7 @@ export function parseState(search, index) {
 export function serializeState(state) {
   const params = new URLSearchParams();
   if (state.b) params.set("b", state.b);
+  if (state.m) params.set("m", state.m);
   if (state.phase && state.phase !== DEFAULT_PHASE) params.set("phase", state.phase);
   if (state.metric && state.metric !== DEFAULT_METRIC) params.set("metric", state.metric);
   if (state.run) params.set("run", String(state.run).padStart(5, "0"));

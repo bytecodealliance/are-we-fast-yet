@@ -1,0 +1,31 @@
+{
+  "benchmark": "call/sync/no-hook/core - host-to-wasm - typed - nop",
+  "series": {
+    "execution": {
+      "instructions-retired": [
+        [
+          5,
+          960,
+          2.0833
+        ],
+        [
+          6,
+          979,
+          2.0429
+        ]
+      ],
+      "virtual-cycles": [
+        [
+          5,
+          1200,
+          1.6667
+        ],
+        [
+          6,
+          1224,
+          1.634
+        ]
+      ]
+    }
+  }
+}

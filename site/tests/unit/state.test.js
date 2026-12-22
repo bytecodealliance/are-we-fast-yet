@@ -12,6 +12,7 @@ test("defaults", () => {
   assert.deepEqual(errors, []);
   assert.deepEqual(state, {
     b: null,
+    m: null,
     phase: "execution",
     metric: "virtual-cycles",
     run: null,
@@ -34,6 +35,15 @@ test("round trip", () => {
   assert.equal(state.from, Date.parse("2026-10-01T00:00:00Z") / 1000);
   assert.equal(serializeState(state), search);
   assert.deepEqual(parseState(serializeState(state), index).state, state);
+});
+
+test("microbenchmark names round trip", () => {
+  const search = "?m=call%2Fsync%2Fcore+-+a_b&metric=instructions-retired";
+  const { state, errors } = parseState(search, index);
+  assert.deepEqual(errors, []);
+  assert.equal(state.m, "call/sync/core - a_b");
+  assert.equal(state.b, null);
+  assert.equal(serializeState(state), search);
 });
 
 test("unknown values fall back to defaults", () => {

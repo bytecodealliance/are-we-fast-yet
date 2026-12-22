@@ -12,8 +12,9 @@ and the site's JS.
 * **Site:** `node --test` for pure modules and Playwright against the fixture
   site.
 * **Microbenchmarks:** `awfy micro` is tested with a fake valgrind. CI does
-  not build Wasmtime's benches, which would take longer than the rest of CI.
+  not build Wasmtime's benches, which would take longer than the rest of CI;
+  a dry run covers them for real.
 * **Workflows:** dispatch `benchmark.yml` from a branch with `dry-run` and a
-  one-benchmark `suite`, then inspect the artifacts. Dispatch `bisect.yml`
-  with `dry-run` and a recorded run that regressed, and inspect its job
-  summary and issue artifact.
+  one-benchmark `suite`, then inspect the artifacts. The `micro` job always
+  runs every bench target. Dispatch `bisect.yml` with `dry-run` and a recorded
+  run that regressed, and inspect its job summary and issue artifact.

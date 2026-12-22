@@ -10,6 +10,10 @@
     "instructions-retired",
     "l1-dcache-read-misses"
   ],
+  "microbenchmarks": [
+    "call/sync/no-hook/core - host-to-wasm - typed - nop",
+    "trap/many-stack-frames-traps/100"
+  ],
   "phases": [
     "compilation",
     "instantiation",
