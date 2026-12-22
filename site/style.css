@@ -218,3 +218,12 @@ ul.commits {
 ul.commits li {
   overflow-wrap: anywhere;
 }
+
+details.micro-group {
+  margin: 8px 0;
+}
+
+details.micro-group summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}

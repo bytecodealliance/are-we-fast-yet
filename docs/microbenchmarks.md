@@ -2,7 +2,8 @@
 
 Alongside the Sightglass suite, `awfy micro` measures Wasmtime's own Criterion
 benchmarks. They are tracked separately from the suite, stored in their own
-file, are not part of the Geomean, and file no regression issues.
+file, shown in their own section on the site, are not part of the Geomean, and
+file no regression issues.
 
 This needs Wasmtime's benches to measure themselves under Valgrind, as
 described below. Benches which don't properly measure themselves with Valgrind
@@ -63,3 +64,4 @@ valgrind --tool=callgrind --cache-sim=yes --branch-sim=yes --instr-atstart=no \
 and each `callgrind.out.<pid>.<n>` with `Trigger: Client Request:
 wasmtime-bench` is the dump announced by the `n`th `wasmtime-bench dump` line,
 under the `Testing` line of the benchmark that made it.
+

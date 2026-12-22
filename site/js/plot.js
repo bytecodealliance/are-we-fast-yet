@@ -44,6 +44,9 @@ export function plot(container, series, options) {
         // Pad the full range so edge points are not cut in half. Zoomed
         // ranges are kept as is, so they survive a reload unchanged.
         range: (u, min, max) => {
+          // A lone point, such as a series' first run, gets an hour either
+          // side; uPlot's own range for it puts the point on the edge.
+          if (series.xs.length === 1) return [series.xs[0] - 3600, series.xs[0] + 3600];
           if (min !== series.xs[0] || max !== series.xs[series.xs.length - 1]) return [min, max];
           const pad = Math.max((max - min) * 0.02, 900);
           return [min - pad, max + pad];

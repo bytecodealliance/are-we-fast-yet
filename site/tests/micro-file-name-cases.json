@@ -1,0 +1,8 @@
+[
+  ["call/sync/no-hook/core - host-to-wasm - typed - nop", "call_2Fsync_2Fno-hook_2Fcore_20-_20host-to-wasm_20-_20typed_20-_20nop"],
+  ["trap/many-stack-frames-traps/100", "trap_2Fmany-stack-frames-traps_2F100"],
+  ["call/a_b", "call_2Fa_5Fb"],
+  ["call/a:b", "call_2Fa_3Ab"],
+  ["v1.2-x", "v1.2-x"],
+  ["café/😀", "caf_C3_A9_2F_F0_9F_98_80"]
+]

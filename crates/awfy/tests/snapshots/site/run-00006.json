@@ -1,0 +1,134 @@
+{
+  "changes": [
+    {
+      "benchmark": "bz2/benchmark.wasm",
+      "benchmarks": null,
+      "change": 0,
+      "median": 970000,
+      "noise": 0.0186,
+      "phase": "compilation",
+      "previous": 970000,
+      "previous-noise": 0.0186
+    },
+    {
+      "benchmark": "bz2/benchmark.wasm",
+      "benchmarks": null,
+      "change": 0,
+      "median": 10000,
+      "noise": 0.2,
+      "phase": "instantiation",
+      "previous": 10000,
+      "previous-noise": 0.2
+    },
+    {
+      "benchmark": "bz2/benchmark.wasm",
+      "benchmarks": null,
+      "change": 0,
+      "median": 2030000,
+      "noise": 0.0197,
+      "phase": "execution",
+      "previous": 2030000,
+      "previous-noise": 0.0197
+    }
+  ],
+  "fingerprint-change": null,
+  "metadata": {
+    "are-we-fast-yet": {
+      "commit": "fedcba9876543210fedcba9876543210fedcba98",
+      "workflow-run": "https://github.com/bytecodealliance/are-we-fast-yet/actions/runs/106"
+    },
+    "config": {
+      "engine-flags": "--target x86_64-unknown-linux-gnu -Ccranelift-has-avx2",
+      "iterations": 6
+    },
+    "environment": {
+      "hosts": [
+        {
+          "cpu": "AMD EPYC 7763 64-Core Processor",
+          "cpu-flags": "fpu vme de pse sse4_2 avx avx2 bmi1 bmi2",
+          "iterations": [
+            0,
+            3
+          ],
+          "shard": 0,
+          "uname": "Linux runnervm 6.11.0-1018-azure #18~24.04.1-Ubuntu SMP x86_64 GNU/Linux"
+        },
+        {
+          "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+          "cpu-flags": "fpu vme de pse sse4_2 avx avx2 bmi1 bmi2 avx512f",
+          "iterations": [
+            1,
+            4
+          ],
+          "shard": 1,
+          "uname": "Linux runnervm 6.11.0-1018-azure #18~24.04.1-Ubuntu SMP x86_64 GNU/Linux"
+        },
+        {
+          "cpu": "AMD EPYC 7763 64-Core Processor",
+          "cpu-flags": "fpu vme de pse sse4_2 avx avx2 bmi1 bmi2",
+          "iterations": [
+            2,
+            5
+          ],
+          "shard": 2,
+          "uname": "Linux runnervm 6.11.0-1018-azure #18~24.04.1-Ubuntu SMP x86_64 GNU/Linux"
+        }
+      ],
+      "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+      "valgrind": "valgrind-3.24.0"
+    },
+    "failures": {
+      "pulldown-cmark/benchmark.wasm": "exit status 1"
+    },
+    "finished": "2026-10-06T04:21:12Z",
+    "microbenchmarks": {
+      "failures": {
+        "compile": "iteration 3: exit status: 101: boom"
+      },
+      "iterations": 6,
+      "unmeasured": {
+        "call/sync/no-hook/core - host-to-wasm - typed - new": "no wasmtime-bench dump; does it time with wasmtime_bench_util::Timer?"
+      }
+    },
+    "schema": 2,
+    "sightglass": {
+      "commit": "e38856287c8871228d7ff843e29028c381a71dd7",
+      "suite": "benchmarks/default.suite"
+    },
+    "started": "2026-10-06T03:17:00Z",
+    "wasmtime": {
+      "commit": "6666666666666666666666666666666666666666",
+      "commit-date": "2026-10-06T01:41:05Z",
+      "commits": [
+        {
+          "commit": "6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a",
+          "subject": "Another commit"
+        }
+      ]
+    }
+  },
+  "microbenchmark-changes": [
+    {
+      "benchmark": "call/sync/no-hook/core - host-to-wasm - typed - nop",
+      "benchmarks": null,
+      "change": 0.02,
+      "median": 1224,
+      "noise": 1.634,
+      "phase": "execution",
+      "previous": 1200,
+      "previous-noise": 1.6667
+    },
+    {
+      "benchmark": "trap/many-stack-frames-traps/100",
+      "benchmarks": null,
+      "change": 0,
+      "median": 250000,
+      "noise": 0.016,
+      "phase": "execution",
+      "previous": 250000,
+      "previous-noise": 0.016
+    }
+  ],
+  "previous": 5,
+  "run": 6
+}

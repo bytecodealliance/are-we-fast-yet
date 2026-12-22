@@ -1,6 +1,6 @@
 // Fetching the generated JSON and joining it with the run index.
 
-import { slug } from "./slug.js";
+import { microFileName, slug } from "./slug.js";
 
 /** Fetches and caches JSON under `base` (the `data/` directory's URL). */
 export class Data {
@@ -29,6 +29,11 @@ export class Data {
 
   benchmark(name) {
     return this.json(`benchmarks/${slug(name)}.json`);
+  }
+
+  /** A microbenchmark's series, by name. */
+  microbenchmark(name) {
+    return this.json(`microbenchmarks/${microFileName(name)}.json`);
   }
 
   run(run) {
